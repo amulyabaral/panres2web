@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-Converts an OWL/RDF file to a simplified JSON format for use in static web applications.
-Automatically fetches the latest OWL file from the PanResOntology GitHub repository.
+Converts the PanRes ontology (OWL/RDF) to a simplified JSON format for the static web page.
+
+The web page needs only the ontology and the sequences: the ontology (with display names, E. coli homolog
+flags and discarded entries), the gene FASTA (embedded here) and the protein FASTA (loaded by the page).
+Usage: python owl2json.py [--owl panres_ontology.owl] [--genes panres_genes.fa] [--proteins panres_proteins.faa]
 """
 
 import json
 import rdflib
 from rdflib import URIRef, Literal
 from collections import defaultdict
+import argparse
 import sys
 import urllib.request
 import os
@@ -173,10 +177,21 @@ def convert_owl_to_json(owl_file, json_file):
     print(f"Found {len(subject_props)} subjects")
     print(f"Found {len(equivalences)} equivalence relationships")
 
+    # Follow chains of equivalences to their end (A = B and B = C: A and B both merge into C), so the result does
+    # not depend on the order the triples are read in; a cycle stops at the first repeat.
+    def final_canonical(name):
+        seen = {name}
+        while name in equivalences and equivalences[name] not in seen:
+            name = equivalences[name]
+            seen.add(name)
+        return name
+    equivalences = {alias: final_canonical(alias) for alias in equivalences}
+    equivalences = {alias: canonical for alias, canonical in equivalences.items() if alias != canonical}
+
     # Merge equivalent classes
     if equivalences:
         print("Merging equivalent classes...")
-        for alias, canonical in equivalences.items():
+        for alias, canonical in sorted(equivalences.items()):
             if alias in subject_props and canonical in subject_props:
                 # Merge properties from alias into canonical
                 for pred, values in subject_props[alias]['properties'].items():
@@ -352,8 +367,16 @@ def convert_owl_to_json(owl_file, json_file):
 if __name__ == '__main__':
     print("=== PanRes OWL to JSON Converter ===\n")
 
-    if not os.path.exists(OWL_FILE):
-        print(f"OWL file not found: {OWL_FILE}")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--owl", default=OWL_FILE)
+    parser.add_argument("--genes", default=GENES_FASTA)
+    parser.add_argument("--proteins", default=PROTEINS_FASTA)
+    parser.add_argument("--out", default=JSON_OUTPUT)
+    args = parser.parse_args()
+    GENES_FASTA, PROTEINS_FASTA = args.genes, args.proteins
+
+    if not os.path.exists(args.owl):
+        print(f"OWL file not found: {args.owl}")
         sys.exit(1)
 
-    convert_owl_to_json(OWL_FILE, JSON_OUTPUT)
+    convert_owl_to_json(args.owl, args.out)

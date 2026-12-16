@@ -1,0 +1,6 @@
+# Browsers check for a new version of the page on every visit (the data files are fetched with no-store in index.html)
+<IfModule mod_headers.c>
+    <FilesMatch "\.html$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
